@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BreathApp Preview</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --accent: #5BC8D0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0d1a22; color: #fff; min-height: 100vh; overflow-x: hidden;
+  }
+
+  /* ── Background ─────────────────────────────────────────── */
+  #bg-layer {
+    position: fixed; inset: 0; z-index: 0;
+    background: linear-gradient(to bottom, #0d1a22, #1a3040, #080e14);
+  }
+  #bg-layer img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; opacity: 0; transition: opacity 0.6s ease;
+  }
+  #bg-layer img.active { opacity: 1; }
+  #bg-vignette {
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom,
+      rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.22) 50%, rgba(0,0,0,0.62) 100%);
+    pointer-events: none;
+  }
+
+  /* ── Layout ─────────────────────────────────────────────── */
+  #app {
+    position: relative; z-index: 1;
+    max-width: 480px; margin: 0 auto;
+    padding: 16px 16px 40px;
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+  }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: .04em; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+
+  /* ── Theme swatches ─────────────────────────────────────── */
+  #swatches { display: grid; grid-template-columns: repeat(3, 80px); gap: 8px; }
+  .swatch {
+    width: 80px; height: 52px; border-radius: 8px; cursor: pointer;
+    overflow: hidden; position: relative; border: 2px solid transparent; transition: border-color .2s;
+  }
+  .swatch img { width: 100%; height: 100%; object-fit: cover; }
+  .swatch .swatch-label {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,.55); font-size: 9px; text-align: center;
+    padding: 2px 0; letter-spacing: .04em;
+  }
+  .swatch.selected { border-color: var(--accent); }
+
+  /* ── Indicator picker ───────────────────────────────────── */
+  .seg-control {
+    display: flex; border-radius: 8px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.07);
+  }
+  .seg-control button {
+    flex: 1; padding: 7px 20px; background: transparent; border: none;
+    color: rgba(255,255,255,.6); cursor: pointer; font-size: 14px; font-weight: 500;
+    transition: background .15s, color .15s;
+  }
+  .seg-control button.active { background: var(--accent); color: #000; }
+
+  /* ── Ring (centred, single) ─────────────────────────────── */
+  #rings-section { display: flex; justify-content: center; }
+  #rings-section.hidden { display: none; }
+  svg.breath-ring { overflow: visible; }
+
+  /* ── Bar ────────────────────────────────────────────────── */
+  #bar-section { width: 100%; display: none; }
+  #bar-section.visible { display: block; }
+  .bar-label { font-size: 14px; font-weight: 600; text-align: center; margin-bottom: 8px; }
+  .bar-track { width: 100%; height: 28px; border-radius: 14px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 14px; background: #3b82f6; width: 0%;
+              transition: width .02s linear, background .3s ease; }
+
+  /* ── Phase chips ────────────────────────────────────────── */
+  #chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .chip {
+    padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    background: rgba(255,255,255,.15); color: #fff; transition: background .2s, color .2s; cursor: default;
+  }
+  .chip.active { color: #000; }
+
+  /* ── Round badge ────────────────────────────────────────── */
+  #round-badge {
+    font-size: 12px; font-weight: 600; padding: 4px 14px; border-radius: 999px;
+    background: rgba(255,255,255,.18); display: none;
+  }
+  #round-badge.visible { display: inline-block; }
+
+  /* ── Start/Stop ─────────────────────────────────────────── */
+  #start-btn {
+    padding: 12px 48px; border-radius: 999px; border: none;
+    background: var(--accent); color: #000; font-size: 16px; font-weight: 700;
+    cursor: pointer; transition: background .2s, transform .1s;
+  }
+  #start-btn:active { transform: scale(.97); }
+  #start-btn.running { background: #ef4444; color: #fff; }
+
+  /* ── Controls ───────────────────────────────────────────── */
+  #controls {
+    width: 100%;
+    background: rgba(255,255,255,.07); border-radius: 16px; padding: 16px 20px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ctrl-label { font-size: 13px; color: rgba(255,255,255,.75); white-space: nowrap; }
+  .ctrl-row input[type=number] {
+    width: 60px; text-align: center; padding: 4px 6px;
+    border-radius: 6px; border: 1px solid rgba(255,255,255,.2);
+    background: rgba(0,0,0,.3); color: #fff; font-size: 14px;
+  }
+  .ctrl-row input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent); }
+  #double-inhale-row { display: none; }
+  #double-inhale-row.visible { display: flex; }
+  .toggles-row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  .toggle-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: rgba(255,255,255,.8); cursor: pointer; }
+  #reset-btn {
+    padding: 8px 24px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25);
+    background: transparent; color: rgba(255,255,255,.6); font-size: 13px; cursor: pointer;
+    transition: border-color .2s, color .2s;
+  }
+  #reset-btn:hover { border-color: #ef4444; color: #ef4444; }
+
+  /* ── Select dropdowns ───────────────────────────────────── */
+  .ctrl-row select {
+    padding: 4px 8px; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.2);
+    background: rgba(0,0,0,.35); color: #fff; font-size: 13px; cursor: pointer;
+    max-width: 160px;
+  }
+
+  /* ── Background video (relax.webm) ─────────────────────── */
+  #bg-video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; opacity: 0; transition: opacity 0.7s ease;
+    pointer-events: none;
+  }
+  #bg-video.active { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- Background layer -->
+<div id="bg-layer">
+  <img id="bg-img-0" class="active"
+       src="../Shared/Files/Background/scenic-austrian-almtal-valley-almsee-lake-2026-03-24-03-50-47-utc.jpeg" />
+  <img id="bg-img-1"
+       src="../Shared/Files/Background/mountain-lake-landscape-2026-03-27-01-50-18-utc/Forest.jpg" />
+  <img id="bg-img-2"
+       src="../Shared/Files/Background/tattooed-man-sitting-in-lotus-position-on-rock-wit-2026-01-06-00-42-47-utc.jpg" />
+  <img id="bg-img-3"
+       src="../Shared/Files/Background/businessman-practicing-meditation-peacefully-2026-02-24-01-20-26-utc/Isometric Businessman Practicing Meditation Peacefully in Nature.jpg" />
+  <img id="bg-img-4"
+       src="../Shared/Files/Background/nature-mountain-landscape-cartoon-vector-2026-02-24-01-42-26-utc/131.jpg" />
+  <img id="bg-img-5"
+       src="../Shared/Files/Background/attractive-young-woman-enjoying-nature-and-practic-2026-01-07-00-30-00-utc.jpg" />
+  <!-- relax.webm animation — toggled via 🎬 Animation checkbox -->
+  <video id="bg-video" src="../Shared/Files/Animaiton/relax.webm"
+         loop muted playsinline preload="auto"></video>
+  <div id="bg-vignette"></div>
+</div>
+
+<div id="app">
+  <h1>BreathApp</h1>
+
+  <!-- Theme swatches -->
+  <div id="swatches"></div>
+
+  <!-- Indicator mode -->
+  <div class="seg-control">
+    <button id="btn-ring" class="active" onclick="setMode('ring')">Ring</button>
+    <button id="btn-bar"  onclick="setMode('bar')">Bar</button>
+  </div>
+
+  <!-- Single centred ring with real lungs1.svg inlined -->
+  <div id="rings-section">
+    <svg class="breath-ring" id="ring-2d" width="260" height="260" viewBox="0 0 260 260">
+      <defs>
+        <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="var(--accent)"/>
+          <stop offset="100%" stop-color="#a78bfa"/>
+        </linearGradient>
+        <!-- lungs1.svg gradients — IDs prefixed l1_ to avoid conflicts -->
+        <linearGradient id="l1_g3" gradientUnits="userSpaceOnUse" x1="38.285" y1="33.945" x2="32.938" y2="71.984">
+          <stop offset=".294" stop-color="#fea8a7"/><stop offset=".548" stop-color="#fea4a2"/><stop offset=".827" stop-color="#fe9895"/>
+        </linearGradient>
+        <linearGradient id="l1_g4" gradientUnits="userSpaceOnUse" x1="43.735" y1="72.591" x2="15.601" y2="96.199">
+          <stop offset=".404" stop-color="#fea8a7"/><stop offset=".609" stop-color="#fea3a1"/><stop offset=".824" stop-color="#fe9895"/>
+        </linearGradient>
+        <linearGradient id="l1_g5" gradientUnits="userSpaceOnUse" x1="85.299" y1="61.807" x2="106.486" y2="94.432">
+          <stop offset=".352" stop-color="#fea8a7"/><stop offset=".794" stop-color="#fe9b99"/><stop offset=".893" stop-color="#fe9895"/>
+        </linearGradient>
+        <linearGradient id="l1_g6" gradientUnits="userSpaceOnUse" x1="63.07" y1="7.537" x2="63.07" y2="69.609">
+          <stop offset=".31"  stop-color="#fed3b3"/><stop offset=".647" stop-color="#fed5b5"/>
+          <stop offset=".769" stop-color="#fedcbb"/><stop offset=".841" stop-color="#fee5c3"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Track ring -->
+      <circle cx="130" cy="130" r="112" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="14"/>
+      <!-- Progress arc -->
+      <circle id="arc-2d" cx="130" cy="130" r="112" fill="none"
+              stroke="url(#arcGrad)" stroke-width="14" stroke-linecap="round"
+              stroke-dasharray="703.72" stroke-dashoffset="703.72"
+              transform="rotate(-90 130 130)"/>
+
+      <!--
+        lungs1.svg (viewBox 0 0 128 128) centred at (130,128).
+        JS drives: translate(130,128) scale(s) translate(-64,-64)
+        s = 0.58 + 0.38 * ringProgress  |  opacity = 0.55 + 0.45 * ringProgress
+      -->
+      <g id="lung-2d-group" transform="translate(130,128) scale(0.58) translate(-64,-64)" opacity="0.55">
+        <path d="M42.17 20.59C33.54 20.62 13.64 33.83 6.7 64s.33 48.53 22.52 50.25c21.77 1.69 28.24-13.56 29.22-18.81c2.88-15.35.25-40.88-2.75-54.77s-4.93-20.11-13.52-20.08z" fill="#fea8a7"/>
+        <path d="M73.29 92.99c1.19 5.17 1 9.47 3.52 13.94c3.1 5.49 7.89 6.33 7.89 6.33l-4.23-23.65l-9.71-10.14l-1.54 2.55c-.01.01 2.99 6.29 4.07 10.97z" fill="#fed0b0"/>
+        <path d="M86.49 21.46c8.53-.04 28.19 13.14 35.05 43.05c6.86 29.92-.32 48.13-22.25 49.83c-7 .54-12.39.3-16.52-1.79c-3.89-3.38-2.48-11.06-4.29-19.3c-.87-3.98-5.16-8.8-9.26-11.31c-.24-14.03 1.74-30.43 3.93-40.58c2.96-13.76 5.06-19.86 13.34-19.9z" fill="#fea8a7"/>
+        <path d="M8.04 58.89s5.7 8.34 21.93 12.29s29.58 1.69 29.58 1.69s-.9-16.07-2.38-24.13s-16.31-14.73-19.22-14.83s-17.1.36-17.1.36s-4.35 5.18-7.09 10.49c-2.93 5.7-5.72 14.13-5.72 14.13z" fill="url(#l1_g3)"/>
+        <path d="M4.56 76.53s8.61 9.38 13.03 16.05s13.21 21.73 13.21 21.73s10.06 1 17.74-4.25c4.88-3.35 8.34-5.43 10.09-15.66s-18.8-15.44-22.09-15.53c-3.28-.09-18.91-8.75-20.98-11.04s-8.08-6.74-8.08-6.74s-1.31 5.14-1.63 6.84c-.31 1.69-1.29 8.6-1.29 8.6z" fill="url(#l1_g4)"/>
+        <path d="M80.45 108.47s6.49-.23 20.48-10.74s21.77-27.56 21.77-27.56s-1.15-5.73-1.56-7.3c-.4-1.57-20.78.97-26.03 2.76c-5.26 1.78-25.68 6.48-25.68 6.48s-.24 9.49-.22 9.92c.26.02 6.92 5.41 8.21 8.63c1.78 4.44 1.89 9.34 2.03 11.53c.19 2.88 1 6.28 1 6.28z" fill="url(#l1_g5)"/>
+        <path d="M21.24 54.84c-1.03-.75-2.53-2.25-1.69-3.28c.84-1.03 3.1.38 4.22 1.22c1.13.84 3.1 2.44 3.1 2.44l8.54-1.03s-7.04-6.1-8.35-7.23c-1.31-1.13-4.13-3.38-2.91-4.69c1.22-1.31 3.47.84 4.69 1.97c1.22 1.13 9.39 7.32 9.39 7.32s-1.78-5.91-2.35-7.7c-.56-1.78-2.16-5.35-.47-6.01c1.69-.66 2.72 2.91 3.57 4.88c.84 1.97 5.82 13.42 5.82 13.42s1.88 2.11 3.66 1.1c1.78-1.01 11.22-11.24 11.22-11.24l-.13-34.73s1.67-.66 4.02-.75s4.41.75 4.41.75l.38 34.91s9.01 10.7 10.98 11.07s3.57.75 4.5 0c.94-.75 7.23-11.07 7.79-12.86c.56-1.78-1.31-7.04 0-7.79s2.16 1.41 2.63 3c.47 1.6 1.03 3.28 1.03 3.28s2.06-.47 3.28-.84c1.22-.38 2.82-.38 3 .56c.19.94-2.91 2.53-4.32 3.47c-1.41.94-3.66 1.69-3.28 3.19s3.38 1.03 5.44 1.13c2.06.09 3.38.38 3.38 1.5c0 1.13-3.19 1.66-5.73 1.77c-2.53.11-5.91 0-5.91 0s-1.88 3.13-1.88 4.01s5.26 1.54 8.35 2.1c3.1.56 10.14 1 10.04 2.61c-.09 1.61-2.5 1.43-4.13 1.57c-1.63.14-5.69-.89-5.63 0c.06.89 3.75 4.36 2.25 5.3c-1.5.94-3.66-2.25-5.07-3.66s-2.35-2.25-2.35-2.25s-12.17.14-12.27.65c-.09.51 7.7 10.65 9.1 11.12c1.41.47 8.26 1.69 10.7 2.06c2.44.38 4.88 1.13 4.69 2.3c-.19 1.17-3.1 1.08-5.07 1.08h-5.35s6.48 5.74 7.88 7.37s7.04 6.23 5.26 7.55c-1.78 1.31-9.24-6.18-11-7.55s-5.99-4.56-6.36-4.19s2.63 5.35 3.28 6.57s3.41 5.16 1.38 6.05C93.39 97.05 89 89 88.43 89c-.56 0-.84 8.26-2.25 7.88s-1.5-3.28-1.69-8.35c-.19-5.07.84-7.88-.28-9.06c-1.13-1.17-5.73-9.15-7.51-10.56S64 57.28 64 57.28S52.68 67.42 50.34 69.3c-2.35 1.88-6.85 5.54-7.32 6.48s-1.13 4.04-1.03 5.16c.09 1.13 3.1 8.17 3.66 9.29c.56 1.13 2.44 5.26.94 5.73s-3.38-3.57-4.13-4.79c-.75-1.22-2.63-4.41-2.63-4.41s-1.69 7.5-2.44 9.62c-.75 2.11-2.44 8.68-4.32 7.46c-1.88-1.22-.94-4.23 0-7.46c.94-3.23 1.69-5.86 1.6-6.24s-6.48 3.19-7.7 4.04c-1.22.84-4.69 3-5.54 1.5c-.84-1.5 3-3.94 4.41-4.88s10.32-6.57 10.32-6.57s.09-1.03.66-3.66s.75-4.22.75-4.22l-5.83.28s-3.46 3.28-4.4 4.32c-.94 1.03-3.1 3.75-3.94 2.35c-.84-1.41 3-5.63 3-5.63s-2.82-.19-4.22-.09c-1.41.09-3.1.19-3.19-1.13c-.09-1.31 5.07-2.38 7.6-2.93s11.26-2.42 11.26-2.42l7.6-7.08s-5.26-5.5-6.1-5.59c-.84-.09-10.98.56-10.98.56s-2.06 1.88-3 2.82s-2.53 3.3-3.75 2.21c-1.22-1.09.19-2.59.94-3.62l1.6-2.71" fill="#fee5c3"/>
+        <path d="M48.46 57.26c1.78-1.01 11.22-11.24 11.22-11.24l-.13-37.73s1.67-.66 4.02-.75c2.35-.09 4.41.75 4.41.75l.38 37.91s9.01 10.7 10.98 11.07s1.22 6.21 1.13 6.72c-.09.51-1.97 6.33-3.75 4.92S64 57.28 64 57.28S52.68 67.42 50.34 69.3c-2.35 1.88-4.88-5.3-4.88-5.3s1.22-5.73 3-6.74z" fill="url(#l1_g6)"/>
+        <path d="M58.15 34.92c.01 2.25 2.05 2.04 5.85 2.04s5.69.22 5.7-2.04c.01-2.6-2.25-2.11-5.77-2.11c-3.53 0-5.79-.35-5.78 2.11z" fill="#f2a159"/>
+        <path d="M58.23 28.24c.01 2.25 2.05 2.04 5.85 2.04s5.69.22 5.7-2.04c.01-2.6-2.25-2.11-5.77-2.11c-3.53-.01-5.79-.36-5.78 2.11z" fill="#f2a159"/>
+        <path d="M58.23 21.55c.01 2.25 2.05 2.04 5.85 2.04s5.69.22 5.7-2.04c.01-2.6-2.25-2.11-5.77-2.11c-3.53 0-5.79-.36-5.78 2.11z" fill="#f2a159"/>
+        <path d="M58.23 15.07c.01 2.25 2.05 2.04 5.85 2.04s5.69.22 5.7-2.04c.01-2.6-2.25-2.11-5.77-2.11c-3.53 0-5.79-.35-5.78 2.11z" fill="#f2a159"/>
+      </g>
+
+      <!-- Phase label -->
+      <text id="phase-label" x="130" y="232" text-anchor="middle"
+            font-family="-apple-system,sans-serif" font-size="15" font-weight="600" fill="white">Inhale</text>
+    </svg>
+  </div>
+
+  <!-- Bar mode -->
+  <div id="bar-section">
+    <div class="bar-label" id="bar-phase-label">Inhale</div>
+    <div class="bar-track"><div class="bar-fill" id="bar-fill"></div></div>
+  </div>
+
+  <!-- Phase chips -->
+  <div id="chips"></div>
+
+  <!-- Round badge -->
+  <div id="round-badge"></div>
+
+  <!-- Start / Stop -->
+  <button id="start-btn" onclick="toggleBreathing()">Start</button>
+
+  <!-- Toggles -->
+  <div class="toggles-row">
+    <label class="toggle-item">
+      <input type="checkbox" id="voice-toggle" checked /> 🔊 Voice cues
+    </label>
+    <label class="toggle-item">
+      <input type="checkbox" id="sound-toggle" checked /> 🌬️ Breath sounds
+    </label>
+    <label class="toggle-item">
+      <input type="checkbox" id="ambient-toggle" checked /> 🎵 Ambient
+    </label>
+    <label class="toggle-item">
+      <input type="checkbox" id="anim-toggle" /> 🎬 Animation
+    </label>
+  </div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <div class="ctrl-row"><span class="ctrl-label">Inhale (s)</span>      <input type="number" id="inp-inhale"       value="4" min="1" max="30"/></div>
+    <div class="ctrl-row"><span class="ctrl-label">Inhale Hold (s)</span> <input type="number" id="inp-inhale-hold"  value="3" min="1" max="30"/></div>
+    <div class="ctrl-row"><span class="ctrl-label">Exhale (s)</span>      <input type="number" id="inp-exhale"       value="6" min="1" max="30"/></div>
+    <div class="ctrl-row"><span class="ctrl-label">Exhale Hold (s)</span> <input type="number" id="inp-exhale-hold"  value="4" min="1" max="30"/></div>
+    <div class="ctrl-row">
+      <span class="ctrl-label">Double Inhale</span>
+      <input type="checkbox" id="double-inhale-chk" onchange="syncDoubleInhale()"/>
+    </div>
+    <div class="ctrl-row" id="double-inhale-row">
+      <span class="ctrl-label">2nd Inhale (s)</span>
+      <input type="number" id="inp-inhale2" value="1" min="1" max="30"/>
+    </div>
+    <div class="ctrl-row"><span class="ctrl-label">Rounds (0 = ∞)</span>  <input type="number" id="inp-rounds" value="0" min="0" max="99"/></div>
+    <div style="text-align:center"><button id="reset-btn" onclick="resetDefaults()">↺ Reset</button></div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────
+// THEMES
+// ─────────────────────────────────────────────────────────────────
+const THEMES = [
+  { label:'Alpine Lake', accent:'#5BC8D0', file:'../Shared/Files/Background/scenic-austrian-almtal-valley-almsee-lake-2026-03-24-03-50-47-utc.jpeg' },
+  { label:'Forest',      accent:'#5ECC85', file:'../Shared/Files/Background/mountain-lake-landscape-2026-03-27-01-50-18-utc/Forest.jpg' },
+  { label:'Rock',        accent:'#E8924A', file:'../Shared/Files/Background/tattooed-man-sitting-in-lotus-position-on-rock-wit-2026-01-06-00-42-47-utc.jpg' },
+  { label:'Meditation',  accent:'#A78BCA', file:'../Shared/Files/Background/businessman-practicing-meditation-peacefully-2026-02-24-01-20-26-utc/Isometric Businessman Practicing Meditation Peacefully in Nature.jpg' },
+  { label:'Mountain',    accent:'#7DB87A', file:'../Shared/Files/Background/nature-mountain-landscape-cartoon-vector-2026-02-24-01-42-26-utc/131.jpg' },
+  { label:'Nature',      accent:'#C97B8A', file:'../Shared/Files/Background/attractive-young-woman-enjoying-nature-and-practic-2026-01-07-00-30-00-utc.jpg' },
+];
+
+function buildSwatches() {
+  const c = document.getElementById('swatches');
+  THEMES.forEach((t, i) => {
+    const el = document.createElement('div');
+    el.className = 'swatch' + (i === 0 ? ' selected' : '');
+    el.innerHTML = `<img src="${t.file}" alt="${t.label}" loading="lazy">
+                    <span class="swatch-label">${t.label}</span>`;
+    el.addEventListener('click', () => selectTheme(i));
+    c.appendChild(el);
+  });
+}
+function selectTheme(idx) {
+  document.querySelectorAll('.swatch').forEach((el,i) => el.classList.toggle('selected', i===idx));
+  document.querySelectorAll('#bg-layer img').forEach((img,i) => img.classList.toggle('active', i===idx));
+  document.documentElement.style.setProperty('--accent', THEMES[idx].accent);
+  updateChips();
+}
+
+// ─────────────────────────────────────────────────────────────────
+// INDICATOR MODE
+// ─────────────────────────────────────────────────────────────────
+let mode = 'ring';
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-ring').classList.toggle('active', m==='ring');
+  document.getElementById('btn-bar').classList.toggle('active',  m==='bar');
+  document.getElementById('rings-section').classList.toggle('hidden',  m==='bar');
+  document.getElementById('bar-section').classList.toggle('visible',   m==='bar');
+}
+
+// ─────────────────────────────────────────────────────────────────
+// BREATHING ENGINE
+// ─────────────────────────────────────────────────────────────────
+const CIRCUMFERENCE = 2 * Math.PI * 112; // r=112 → ≈ 703.72
+
+let isRunning=false, rafId=null;
+let phaseIndex=0, phaseStart=0, currentRound=1, lastPhase=null;
+
+function getParams() {
+  return {
+    inhale:      parseFloat(document.getElementById('inp-inhale').value)       || 4,
+    inhale2:     parseFloat(document.getElementById('inp-inhale2').value)      || 1,
+    inhaleHold:  parseFloat(document.getElementById('inp-inhale-hold').value)  || 3,
+    exhale:      parseFloat(document.getElementById('inp-exhale').value)       || 6,
+    exhaleHold:  parseFloat(document.getElementById('inp-exhale-hold').value)  || 4,
+    totalRounds: parseInt(document.getElementById('inp-rounds').value)         || 0,
+    doubleInhale: document.getElementById('double-inhale-chk').checked,
+  };
+}
+function getPhases(p) {
+  const ph = [{ name:'Inhale', key:'inhale',     dur:p.inhale }];
+  if (p.doubleInhale) ph.push({ name:'Again',  key:'inhale2',    dur:p.inhale2 });
+  ph.push(
+    { name:'Hold',   key:'inhaleHold', dur:p.inhaleHold },
+    { name:'Exhale', key:'exhale',     dur:p.exhale     },
+    { name:'Hold',   key:'exhaleHold', dur:p.exhaleHold },
+  );
+  return ph;
+}
+function ringProgressFor(key, progress, doubleInhale) {
+  switch(key) {
+    case 'inhale':     return doubleInhale ? progress*0.75 : progress;
+    case 'inhale2':    return 0.75 + progress*0.25;
+    case 'inhaleHold': return 1.0;
+    case 'exhale':     return 1.0 - progress;
+    case 'exhaleHold': return 0.0;
+    default:           return 0.0;
+  }
+}
+function phaseColor(key) {
+  return {inhale:'#3b82f6',inhale2:'#00AACC',inhaleHold:'#06b6d4',exhale:'#6366f1',exhaleHold:'#a855f7'}[key]||'#3b82f6';
+}
+
+function toggleBreathing() { isRunning ? stopBreathing() : startBreathing(); }
+
+function startBreathing() {
+  isRunning=true; phaseIndex=0; currentRound=1; lastPhase=null;
+  phaseStart = performance.now();
+  document.getElementById('start-btn').textContent='Stop';
+  document.getElementById('start-btn').classList.add('running');
+  startAmbient();
+  rafId = requestAnimationFrame(tick);
+}
+
+function stopBreathing() {
+  isRunning=false;
+  if (rafId) cancelAnimationFrame(rafId);
+  stopBreathSound();
+  stopAmbient();
+  document.getElementById('start-btn').textContent='Start';
+  document.getElementById('start-btn').classList.remove('running');
+  renderProgress(0,'Inhale','inhale');
+  document.getElementById('round-badge').classList.remove('visible');
+  lastPhase=null;
+}
+
+function tick(now) {
+  if (!isRunning) return;
+  const p=getParams(), phases=getPhases(p), phase=phases[phaseIndex];
+  const elapsed  = (now - phaseStart) / 1000;
+  const progress = Math.min(elapsed / phase.dur, 1.0);
+  const rp       = ringProgressFor(phase.key, progress, p.doubleInhale);
+
+  if (lastPhase !== phase.key) { lastPhase=phase.key; firePhaseCue(phase); }
+
+  renderProgress(rp, phase.name, phase.key);
+  updateRoundBadge(p);
+
+  if (elapsed >= phase.dur) {
+    phaseStart = now - (elapsed - phase.dur)*1000;
+    phaseIndex++;
+    if (phaseIndex >= phases.length) {
+      phaseIndex=0; currentRound++;
+      if (p.totalRounds>0 && currentRound>p.totalRounds) { stopBreathing(); return; }
+    }
+    lastPhase=null;
+  }
+  rafId = requestAnimationFrame(tick);
+}
+
+function renderProgress(rp, phaseName, phaseKey) {
+  const offset = CIRCUMFERENCE * (1 - rp);
+  const col    = phaseColor(phaseKey);
+
+  const arc = document.getElementById('arc-2d');
+  arc.style.strokeDashoffset = offset;
+  arc.style.stroke = col;
+
+  // Lung SVG: scale 0.58→0.96, opacity 0.55→1.0
+  const scale = 0.58 + 0.38*rp;
+  const opac  = 0.55 + 0.45*rp;
+  const lg = document.getElementById('lung-2d-group');
+  lg.setAttribute('transform', `translate(130,128) scale(${scale}) translate(-64,-64)`);
+  lg.style.opacity = opac;
+
+  document.getElementById('phase-label').textContent = phaseName;
+  document.getElementById('bar-phase-label').textContent = phaseName;
+  document.getElementById('bar-fill').style.width = (rp*100)+'%';
+  document.getElementById('bar-fill').style.background = col;
+
+  updateChips(phaseKey);
+}
+
+function updateChips(activeKey) {
+  const phases = getPhases(getParams());
+  const c = document.getElementById('chips');
+  c.innerHTML='';
+  phases.forEach(ph => {
+    const chip = document.createElement('span');
+    chip.className = 'chip'+(ph.key===activeKey?' active':'');
+    if (ph.key===activeKey) chip.style.background = phaseColor(ph.key);
+    chip.textContent = ph.name;
+    c.appendChild(chip);
+  });
+}
+function updateRoundBadge(p) {
+  const b = document.getElementById('round-badge');
+  if (p.totalRounds>0 && isRunning) {
+    b.textContent=`Round ${currentRound} / ${p.totalRounds}`;
+    b.classList.add('visible');
+  } else { b.classList.remove('visible'); }
+}
+
+// ─────────────────────────────────────────────────────────────────
+// VOICE
+// ─────────────────────────────────────────────────────────────────
+function firePhaseCue(phase) {
+  if (document.getElementById('voice-toggle').checked) speak(phase.name);
+  const isBreath = phase.key==='inhale'||phase.key==='inhale2'||phase.key==='exhale';
+  if (document.getElementById('sound-toggle').checked && isBreath)
+    playBreathSound(phase.key==='exhale'?'exhale':'inhale', phase.dur);
+}
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  // cancel() then a short delay prevents the new utterance from being silently dropped
+  window.speechSynthesis.cancel();
+  setTimeout(() => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate   = 0.80;   // slightly slower for clarity
+    u.pitch  = 1.0;
+    u.volume = 1.0;
+    window.speechSynthesis.speak(u);
+  }, 80);
+}
+
+// ─────────────────────────────────────────────────────────────────
+// AUDIO
+//
+// ① Breath sounds — woman_inhale.wav / woman_exhale.wav
+//      HTMLAudioElement + loop=true fills any phase duration.
+//      Smooth volume fade-in on phase start, fade-out before phase end.
+//      Falls back to Web Audio pink-noise synthesis if file unavailable.
+//
+// ② Ambient — Ambient Chill Lofi Beat.wav (SoundLayers folder)
+//      HTMLAudioElement + loop=true, plays throughout the session.
+//      Gentle 2.5 s fade-in, 1.5 s fade-out on stop.
+//      Falls back to root Sounds folder if SoundLayers path fails.
+//
+// ③ Voice cues — Web Speech API
+//      "Inhale" / "Hold" / "Exhale" / "Again" spoken at every phase start.
+//
+// Using HTMLAudioElement (not fetch+decodeAudioData) so it works on
+// both file:// and http:// without any CORS restrictions.
+// ─────────────────────────────────────────────────────────────────
+
+// ── Breath sound options ──────────────────────────────────────────
+// Each option: { label, el: Audio, nat: natural duration in seconds (null = unknown) }
+const SOUND_OPTIONS = {
+  inhale: [
+    { label: 'Woman',      el: new Audio('../Shared/Files/Sounds/woman_inhale.wav'),                                                         nat: null },
+    { label: 'Male – 2s',  el: new Audio('../Shared/Files/Sounds/RealVoices/Male/Inhale/Nose-Inhale_2_seconds.m4a.wav'),                     nat: 2.0  },
+    { label: 'Male – 3s',  el: new Audio('../Shared/Files/Sounds/RealVoices/Male/Inhale/Nose-Inhale_3_seconds.m4a'),                         nat: 3.0  },
+  ],
+  exhale: [
+    { label: 'Woman',      el: new Audio('../Shared/Files/Sounds/woman_exhale.wav'),                                                         nat: null },
+    { label: 'Male – 6s',  el: new Audio('../Shared/Files/Sounds/RealVoices/Male/Exhale/Nose-Exhale_6_seconds.m4a.wav'),                     nat: 6.0  },
+  ],
+};
+// Pre-configure all elements
+Object.values(SOUND_OPTIONS).flat().forEach(s => {
+  s.el.loop    = false;
+  s.el.preload = 'auto';
+  s.el.volume  = 0;
+});
+
+// Auto-select the sound option whose natural duration best fits the phase duration.
+// "Best fit" = the option whose playbackRate (nat/duration) is closest to 1.0,
+// meaning the file needs the least stretching/squeezing.
+// Options with no known nat duration (woman files) are used only as a last resort.
+function getBestBreathOption(type, duration) {
+  const opts = SOUND_OPTIONS[type];
+  if (!opts || opts.length === 0) return null;
+
+  let bestOpt  = null;
+  let bestDiff = Infinity;
+
+  for (const o of opts) {
+    // Also try reading duration from the element if the file has loaded
+    const nat = o.nat || (isFinite(o.el.duration) && o.el.duration > 0 ? o.el.duration : null);
+    if (!nat) continue;                         // no known duration — skip for now
+    const rate = nat / duration;
+    if (rate < 0.25 || rate > 4.0) continue;   // rate out of safe range — skip
+    const diff = Math.abs(1.0 - rate);
+    if (diff < bestDiff) { bestDiff = diff; bestOpt = o; }
+  }
+
+  // If no option with a known nat matched, fall back to the first option (woman — will loop)
+  return bestOpt || opts[0];
+}
+
+// ── Ambient element ───────────────────────────────────────────────
+// Try SoundLayers first; on error fall back to root Sounds folder
+const AMB = new Audio('../Shared/Files/Sounds/SoundLayers/Ambient Chill Lofi Beat.wav');
+AMB.loop    = true;
+AMB.preload = 'auto';
+AMB.volume  = 0;
+AMB.addEventListener('error', () => {
+  const fallback = '../Shared/Files/Sounds/Ambient Chill Lofi Beat.wav';
+  if (AMB.src.includes('SoundLayers')) {
+    AMB.src = fallback;
+    AMB.load();
+    console.log('[audio] ambient: falling back to root Sounds folder');
+  }
+}, true);
+
+// ── Volume fade helper ────────────────────────────────────────────
+// Linearly ramps `el.volume` from current value to `toVol` over `ms` milliseconds.
+function fadeVol(el, toVol, ms, onDone) {
+  const STEPS   = 30;
+  const stepMs  = ms / STEPS;
+  const fromVol = el.volume;
+  const delta   = (toVol - fromVol) / STEPS;
+  let step = 0;
+  clearInterval(el._fadeId);
+  el._fadeId = setInterval(() => {
+    step++;
+    el.volume = Math.max(0, Math.min(1, fromVol + delta * step));
+    if (step >= STEPS) {
+      clearInterval(el._fadeId);
+      el.volume = Math.max(0, Math.min(1, toVol));
+      if (onDone) onDone();
+    }
+  }, stepMs);
+}
+
+// ── Breath sound playback ─────────────────────────────────────────
+// Uses playbackRate stretching: rate = naturalDuration / phaseDuration
+// so the file fills exactly one phase. Falls back to loop if the rate
+// would be outside [0.25, 4.0] (e.g. nat duration unknown or extreme).
+let breathTimer = null;
+
+function playBreathSound(type, duration) {
+  stopBreathSound();
+  const opt = getBestBreathOption(type, duration);
+  if (!opt) return;
+  const el  = opt.el;
+
+  el.currentTime = 0;
+  el.volume = 0;
+
+  // Stretch/squeeze the file to fill exactly one phase
+  const nat = opt.nat || (isFinite(el.duration) && el.duration > 0 ? el.duration : null);
+  if (nat) {
+    const rate = nat / duration;
+    if (rate >= 0.25 && rate <= 4.0) {
+      el.playbackRate = rate;
+      el.loop = false;
+    } else {
+      el.playbackRate = 1.0;
+      el.loop = true;  // rate out of range — loop as fallback
+    }
+  } else {
+    el.playbackRate = 1.0;
+    el.loop = true;    // unknown duration — loop at normal speed
+  }
+
+  const playPromise = el.play();
+  if (playPromise) {
+    playPromise.catch(() => {
+      console.warn('[audio] breath file unavailable — using pink noise');
+      playPinkNoiseFallback(type, duration);
+    });
+  }
+
+  // Fade in over 250 ms
+  fadeVol(el, 0.85, 250);
+
+  // Fade out and stop near the end of the phase
+  const fadeOutMs = Math.min(500, duration * 100);
+  breathTimer = setTimeout(() => {
+    fadeVol(el, 0, fadeOutMs, () => {
+      el.pause();
+      el.currentTime  = 0;
+      el.playbackRate = 1.0;
+      el.loop = false;
+    });
+  }, Math.max(0, duration * 1000 - fadeOutMs));
+}
+
+function stopBreathSound() {
+  clearTimeout(breathTimer);
+  Object.values(SOUND_OPTIONS).flat().forEach(s => {
+    clearInterval(s.el._fadeId);
+    s.el.pause();
+    s.el.currentTime  = 0;
+    s.el.volume       = 0;
+    s.el.playbackRate = 1.0;
+    s.el.loop = false;
+  });
+  stopPinkNoise();
+}
+
+// ── Ambient playback ──────────────────────────────────────────────
+function startAmbient() {
+  if (!document.getElementById('ambient-toggle').checked) return;
+  // Stop cleanly in case it was already playing
+  clearInterval(AMB._fadeId);
+  AMB.currentTime = 0;
+  AMB.volume = 0;
+  AMB.play().catch(() => console.warn('[audio] ambient unavailable'));
+  fadeVol(AMB, 0.28, 2500);  // gentle 2.5 s fade in
+}
+
+function stopAmbient(fade = true) {
+  if (fade) {
+    fadeVol(AMB, 0, 1500, () => AMB.pause());
+  } else {
+    clearInterval(AMB._fadeId);
+    AMB.pause();
+    AMB.volume = 0;
+  }
+}
+
+// Ambient checkbox toggled while a session is already running
+document.getElementById('ambient-toggle').addEventListener('change', e => {
+  if (!isRunning) return;
+  e.target.checked ? startAmbient() : stopAmbient();
+});
+
+// ── Pink-noise fallback (Paul Kellet IIR) ────────────────────────
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+const NOISE_PROFILES = {
+  inhale: { gainPeak:0.28, rampUpFrac:0.12, rampDownFrac:0.10, filterStart:300, filterEnd:750,  filterQ:0.9 },
+  exhale: { gainPeak:0.20, rampUpFrac:0.08, rampDownFrac:0.15, filterStart:650, filterEnd:220,  filterQ:1.1 },
+};
+let noiseNodes = [];
+
+function makePinkNoiseBuffer(ctx, duration) {
+  const sr=ctx.sampleRate, n=Math.ceil(sr*duration);
+  const buf=ctx.createBuffer(1,n,sr), d=buf.getChannelData(0);
+  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  for (let i=0;i<n;i++){
+    const w=Math.random()*2-1;
+    b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759;
+    b2=0.96900*b2+w*0.1538520; b3=0.86650*b3+w*0.3104856;
+    b4=0.55000*b4+w*0.5329522; b5=-0.7616*b5-w*0.0168980;
+    b6=w*0.5362;
+    d[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.115926)/9;
+  }
+  return buf;
+}
+function playPinkNoiseFallback(type, duration) {
+  stopPinkNoise();
+  const ctx=getAudioCtx(), p=NOISE_PROFILES[type], now=ctx.currentTime;
+  const src=ctx.createBufferSource();
+  src.buffer=makePinkNoiseBuffer(ctx,duration);
+  const filt=ctx.createBiquadFilter();
+  filt.type='bandpass'; filt.Q.value=p.filterQ;
+  filt.frequency.setValueAtTime(p.filterStart,now);
+  filt.frequency.linearRampToValueAtTime(p.filterEnd,now+duration);
+  const gain=ctx.createGain();
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(p.gainPeak,now+p.rampUpFrac*duration);
+  gain.gain.setValueAtTime(p.gainPeak,now+(1-p.rampDownFrac)*duration);
+  gain.gain.linearRampToValueAtTime(0,now+duration);
+  src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+  src.start(now); src.stop(now+duration);
+  noiseNodes=[src,filt,gain];
+}
+function stopPinkNoise() {
+  noiseNodes.forEach(n=>{ try{n.disconnect();}catch(_){} });
+  noiseNodes=[];
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DOUBLE INHALE / RESET
+// ─────────────────────────────────────────────────────────────────
+function syncDoubleInhale() {
+  const on = document.getElementById('double-inhale-chk').checked;
+  document.getElementById('double-inhale-row').classList.toggle('visible', on);
+  updateChips();
+}
+function resetDefaults() {
+  document.getElementById('inp-inhale').value      = 4;
+  document.getElementById('inp-inhale-hold').value = 3;
+  document.getElementById('inp-exhale').value      = 6;
+  document.getElementById('inp-exhale-hold').value = 4;
+  document.getElementById('inp-inhale2').value     = 1;
+  document.getElementById('inp-rounds').value      = 0;
+  document.getElementById('double-inhale-chk').checked = false;
+  syncDoubleInhale();
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ANIMATION TOGGLE (relax.webm)
+// ─────────────────────────────────────────────────────────────────
+function updateAnimation(on) {
+  const v = document.getElementById('bg-video');
+  if (on) {
+    v.classList.add('active');
+    v.play().catch(() => console.warn('[anim] relax.webm unavailable'));
+  } else {
+    v.classList.remove('active');
+    v.pause();
+  }
+}
+document.getElementById('anim-toggle').addEventListener('change', e => updateAnimation(e.target.checked));
+
+// ─────────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────────
+buildSwatches();
+updateChips();
+document.getElementById('arc-2d').style.transition = 'stroke-dashoffset 0.02s linear, stroke 0.3s ease';
+</script>
+</body>
+</html>

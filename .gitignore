@@ -1,0 +1,50 @@
+# Xcode build artefacts
+build/
+DerivedData/
+*.xccheckout
+*.moved-aside
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xcscmblueprint
+*.xcscheme
+
+# Swift Package Manager
+.build/
+.swiftpm/xcode/
+
+# CocoaPods
+Pods/
+Podfile.lock
+
+# Carthage
+Carthage/Build/
+
+# Large WAV source files — MP3 versions are committed instead
+Shared/Files/Sounds/SoundLayers/*.wav
+Shared/Files/Sounds/SoundLayers/**/*.wav
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+Thumbs.db
+
+# Credentials / secrets
+*.pem
+*.p12
+*.mobileprovision
+*.cer
+
+# Editor
+.vscode/
+*.swp
+*~
